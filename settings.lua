@@ -235,9 +235,9 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
 			["icon"] = ThreatMeter:GetAddonIcon(),
 			["var"] = nil,
 			["dbtab"] = TMTAB,
-			["vTT"] = {{format("|T%s:16:16:0:0|t ThreatMeter", ThreatMeter:GetAddonIcon()),"v" .. ThreatMeter:GetVersion()}, {ThreatMeter:Trans("LID_LEFTCLICK"), ThreatMeter:Trans("LID_OPENSETTINGS")}, {ThreatMeter:Trans("LID_RIGHTCLICK"), ThreatMeter:Trans("LID_UNLOCKLOCKTEXT")}, {ThreatMeter:Trans("LID_SHIFTRIGHTCLICK"), ThreatMeter:Trans("LID_HIDEMINIMAPBUTTON")}},
-			["funcL"] = function() ThreatMeter:ToggleSettings() end,
-			["funcR"] = function() ThreatMeter:ToggleFrame() end,
+			["vTT"] = {{format("|T%s:16:16:0:0|t ThreatMeter", ThreatMeter:GetAddonIcon()),"v" .. ThreatMeter:GetVersion()}, {ThreatMeter:Trans("LID_LEFTCLICK"), ThreatMeter:Trans("LID_UNLOCKLOCKTEXT")}, {ThreatMeter:Trans("LID_RIGHTCLICK"), ThreatMeter:Trans("LID_OPENSETTINGS")}, {ThreatMeter:Trans("LID_SHIFTRIGHTCLICK"), ThreatMeter:Trans("LID_HIDEMINIMAPBUTTON")}},
+			["funcL"] = function() ThreatMeter:ToggleFrame() end,
+			["funcR"] = function() ThreatMeter:ToggleSettings() end,
 			["funcSR"] = function()
 				ThreatMeter:SV(TMTAB, "MMBTN", false)
 				ThreatMeter:MSG(ThreatMeter:Trans("LID_MINIMAPBUTTONISNOWHIDDEN"))
