@@ -138,6 +138,7 @@ function ThreatMeter:InitSettings()
 
 	tmset:SuspendLayout()
 	tmset:AddSearch()
+	tmset:AddDiscordFooter("https://discord.gg/ubr6xnWyvS")
 	AddCategory("GENERAL")
 	AddCheckbox("MMBTN", ThreatMeter:GetWoWBuild() ~= "RETAIL", function(value)
 		if value then
