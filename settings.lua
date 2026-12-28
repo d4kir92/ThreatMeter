@@ -1,8 +1,9 @@
 local _, ThreatMeter = ...
 ThreatMeter:SetAddonOutput()
 local tmset = nil
-local DEFAULT_WIDTH = 420
-local DEFAULT_HEIGHT = 520
+local DEFAULT_WIDTH = 680
+local MIN_WIDTH = 560
+local DEFAULT_HEIGHT = 540
 function ThreatMeter:ToggleFrame()
 	if self.frame then
 		ThreatMeter:SV(TMTAB, "lockedText", not ThreatMeter:GV(TMTAB, "lockedText", true))
@@ -69,17 +70,19 @@ local function GetConfig(key, default)
 	return value
 end
 
-local function AddCategory(key, level)
-	tmset:AddCategory({
+local function AddCategory(key, level, navIcon, navSection)
+	return tmset:AddCategory({
 		["label"] = "LID_" .. key,
 		["key"] = key,
 		["search"] = key,
-		["level"] = level
+		["level"] = level or 1,
+		["navIcon"] = navIcon,
+		["navSection"] = navSection
 	})
 end
 
 local function AddCheckbox(key, default, func)
-	tmset:AddCheckbox({
+	return tmset:AddCheckbox({
 		["label"] = "LID_" .. key,
 		["search"] = key,
 		["value"] = GetConfig(key, default),
@@ -91,7 +94,7 @@ local function AddCheckbox(key, default, func)
 end
 
 local function AddSlider(key, default, min, max, step, decimals, func)
-	tmset:AddSlider({
+	return tmset:AddSlider({
 		["label"] = "LID_" .. key,
 		["search"] = key,
 		["value"] = GetConfig(key, default),
@@ -107,7 +110,7 @@ local function AddSlider(key, default, min, max, step, decimals, func)
 end
 
 local function AddDropdown(key, default, choices, func)
-	tmset:AddDropdown({
+	return tmset:AddDropdown({
 		["label"] = "LID_" .. key,
 		["search"] = key,
 		["value"] = GetConfig(key, default),
@@ -119,14 +122,26 @@ local function AddDropdown(key, default, choices, func)
 	})
 end
 
+local function ShowWhatsNewSafe()
+	if InCombatLockdown() then
+		ThreatMeter:After(3, ShowWhatsNewSafe, "WhatsNewCombat")
+		return
+	end
+
+	if ThreatMeter.WhatsNew then ThreatMeter.WhatsNew:ShowIfNew() end
+end
+
 function ThreatMeter:InitSettings()
 	tmset = ThreatMeter:CreateUIWindow({
 		["name"] = "ThreatMeterSettings",
 		["pTab"] = {"CENTER"},
-		["width"] = GetConfig("WINDOWWIDTH", DEFAULT_WIDTH),
+		["width"] = math.max(MIN_WIDTH, GetConfig("WINDOWWIDTH", DEFAULT_WIDTH)),
 		["height"] = GetConfig("WINDOWHEIGHT", DEFAULT_HEIGHT),
-		["minWidth"] = 360,
-		["minHeight"] = 240,
+		["minWidth"] = MIN_WIDTH,
+		["minHeight"] = 300,
+		["navigation"] = "pages",
+		["navWidth"] = 192,
+		["design"] = ThreatMeter:GetDesign(),
 		["onResize"] = function(width, height)
 			ThreatMeter:SV(TMTAB, "WINDOWWIDTH", width)
 			ThreatMeter:SV(TMTAB, "WINDOWHEIGHT", height)
@@ -136,21 +151,29 @@ function ThreatMeter:InitSettings()
 		["title"] = format("|T%s:16:16:0:0|t ThreatMeter v%s", ThreatMeter:GetAddonIcon(), ThreatMeter:GetVersion())
 	})
 
+	TMTAB["WHATSNEW"] = TMTAB["WHATSNEW"] or {}
+	ThreatMeter.WhatsNew = ThreatMeter:CreateUIWhatsNew({
+		["name"] = "ThreatMeterWhatsNew",
+		["title"] = format("|T%s:16:16:0:0|t ThreatMeter v%s", ThreatMeter:GetAddonIcon(), ThreatMeter:GetVersion()),
+		["db"] = TMTAB["WHATSNEW"],
+		["since"] = "2026-12-28",
+		["getSettings"] = function() return tmset end
+	})
+
 	tmset:SuspendLayout()
 	tmset:AddSearch()
 	tmset:AddDiscordFooter("https://discord.gg/ubr6xnWyvS")
-	AddCategory("GENERAL")
-	AddCheckbox("MMBTN", ThreatMeter:GetWoWBuild() ~= "RETAIL", function(value)
-		if value then
-			ThreatMeter:ShowMMBtn("ThreatMeter")
-		else
-			ThreatMeter:HideMMBtn("ThreatMeter")
-		end
+	AddCategory("DAMAGEMETERTHREAT", 1, "Interface\\Icons\\Ability_Warrior_Revenge", "LID_NAV_COMBAT")
+	local showDM = AddCheckbox("SHOWDAMAGEMETERTHREAT", true, function()
+		ThreatMeter:ApplyDamageMeterEnabled()
+		tmset:UpdateDependencies()
 	end)
 
-	AddCategory("DAMAGEMETERTHREAT")
-	AddCheckbox("SHOWDAMAGEMETERTHREAT", true, function() ThreatMeter:ApplyDamageMeterEnabled() end)
-	AddDropdown("DMDISPLAYVALUE", "value_relative", {
+	local function IsDMEnabled()
+		return ThreatMeter:GV(TMTAB, "SHOWDAMAGEMETERTHREAT", true) == true
+	end
+
+	local dmDisplay = AddDropdown("DMDISPLAYVALUE", "value_relative", {
 		{
 			value = "none",
 			label = "LID_DISPLAYNONE"
@@ -177,17 +200,50 @@ function ThreatMeter:InitSettings()
 		}
 	}, function() ThreatMeter:ApplyDamageMeterEnabled() end)
 
-	AddCheckbox("DMPETS", false, function() ThreatMeter:ApplyDamageMeterEnabled() end)
-	AddCheckbox("DMPULLBAR", false, function() ThreatMeter:ApplyDamageMeterEnabled() end)
-	AddCategory("LEGACYTHREAT")
-	AddCheckbox("SHOWLEGACYTHREAT", false, function() ThreatMeter:ApplyLegacyEnabled() end)
-	AddCheckbox("LEGACYSHOWOUTSIDE", true, function() ThreatMeter:ApplyLegacyEnabled() end)
-	AddCheckbox("LEGACYSHOWHIGHESTTHREAT", true)
+	local dmPets = AddCheckbox("DMPETS", false, function() ThreatMeter:ApplyDamageMeterEnabled() end)
+	local dmPullBar = AddCheckbox("DMPULLBAR", false, function() ThreatMeter:ApplyDamageMeterEnabled() end)
+	for _, widget in ipairs({dmDisplay, dmPets, dmPullBar}) do
+		tmset:AddRequirement(widget, showDM)
+		tmset:AddDependency(widget, IsDMEnabled)
+	end
+
+	AddCategory("LEGACYTHREAT", 1, "Interface\\Icons\\Ability_Warrior_Sunder", "LID_NAV_COMBAT")
+	local showLegacy = AddCheckbox("SHOWLEGACYTHREAT", false, function()
+		ThreatMeter:ApplyLegacyEnabled()
+		tmset:UpdateDependencies()
+	end)
+
+	local function IsLegacyEnabled()
+		return ThreatMeter:GV(TMTAB, "SHOWLEGACYTHREAT", false) == true
+	end
+
+	local legacyOutside = AddCheckbox("LEGACYSHOWOUTSIDE", true, function() ThreatMeter:ApplyLegacyEnabled() end)
+	local legacyHighest = AddCheckbox("LEGACYSHOWHIGHESTTHREAT", true)
 	AddCategory("LEGACYWINDOW", 2)
-	AddCheckbox("LEGACYLOCKED", false, function() ThreatMeter:ApplyLegacyLock() end)
-	AddSlider("LEGACYSCALE", 1, 0.4, 2, 0.1, 1, function(value) ThreatMeter:SetLegacyScale(value) end)
-	AddCheckbox("LEGACYDISPLAYBAR", true)
+	local legacyLocked = AddCheckbox("LEGACYLOCKED", false, function() ThreatMeter:ApplyLegacyLock() end)
+	local legacyScale = AddSlider("LEGACYSCALE", 1, 0.4, 2, 0.1, 1, function(value) ThreatMeter:SetLegacyScale(value) end)
+	local legacyBar = AddCheckbox("LEGACYDISPLAYBAR", true)
+	for _, widget in ipairs({legacyOutside, legacyHighest, legacyLocked, legacyScale, legacyBar}) do
+		tmset:AddRequirement(widget, showLegacy)
+		tmset:AddDependency(widget, IsLegacyEnabled)
+	end
+
+	AddCategory("GENERAL", 1, "Interface\\Icons\\Trade_Engineering", "LID_NAV_ADDON")
+	tmset:AddAddonGeneralSettings({
+		["getDB"] = function() return TMTAB end,
+		["designAdded"] = "2026-12-28",
+		["mmBtnName"] = "ThreatMeter",
+		["mmBtnKey"] = "MMBTN",
+		["mmBtnDefault"] = ThreatMeter:GetWoWBuild() ~= "RETAIL",
+		["compKey"] = "ADDONCOMPARTMENT",
+		["compAdded"] = "2026-12-28",
+		["whatsNew"] = ThreatMeter.WhatsNew,
+		["whatsNewAdded"] = "2026-12-28"
+	})
+
+	tmset:UpdateDependencies()
 	tmset:ResumeLayout()
+	ThreatMeter:After(2, ShowWhatsNewSafe, "WhatsNew")
 end
 
 local eventFrame = CreateFrame("FRAME")
@@ -227,6 +283,17 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
 		end
 
 		ThreatMeter:SetVersion()
+		ThreatMeter:InitLanguage({
+			["getDB"] = function() return TMTAB end,
+			["key"] = "LANGUAGE"
+		})
+
+		ThreatMeter:InitAddonDesign({
+			["getDB"] = function() return TMTAB end,
+			["key"] = "DESIGN",
+			["default"] = "modern"
+		})
+
 		ThreatMeter:InitSettings()
 		ThreatMeter:CreateMainFrame()
 		ThreatMeter:CreateLegacyFrame()
@@ -244,7 +311,8 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
 				ThreatMeter:MSG(ThreatMeter:Trans("LID_MINIMAPBUTTONISNOWHIDDEN"))
 				ThreatMeter:HideMMBtn("ThreatMeter")
 			end,
-			["dbkey"] = "MMBTN"
+			["dbkey"] = "MMBTN",
+			["addoncompEnabled"] = ThreatMeter:GV(TMTAB, "ADDONCOMPARTMENT", true)
 		})
 
 		ThreatMeter:SetTextScale(ThreatMeter:GV(TMTAB, "DMTEXTSIZE", 100) / 100)
