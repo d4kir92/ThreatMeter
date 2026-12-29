@@ -701,23 +701,55 @@ function ThreatMeter:CreateDamageMeterMenu()
 		self.damageMeterMenu:SetBackdropBorderColor(0.78, 0.55, 0.08, 1)
 	end
 	self:CreateDamageMeterMenuButton("LID_MENU_SETTINGS", function() ThreatMeter:ToggleSettings() end, 1)
-	self:CreateDamageMeterMenuButton("LID_MENU_EDITMODE", function() ThreatMeter:EnterDamageMeterEditMode() end, 2)
+	self.damageMeterEditModeButton = self:CreateDamageMeterMenuButton("LID_MENU_EDITMODE", function() ThreatMeter:EnterDamageMeterEditMode() end, 2)
 	self:CreateDamageMeterMenuButton("LID_MENU_RESETDATA", function() ThreatMeter:ResetDamageMeterData() end, 3)
+	self.damageMeterMenu:SetScript("OnHide", function()
+		if ThreatMeter.DetachEditModeSecureButton then ThreatMeter:DetachEditModeSecureButton(ThreatMeter.damageMeterEditModeButton) end
+	end)
 	self.damageMeterMenu:Hide()
-	if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "ThreatMeterDamageMeterMenu" end
+	if not ThreatMeter:IsGamepadUI() and UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "ThreatMeterDamageMeterMenu" end
+end
+
+local function ConfigureEditModeMenuButton(editButton, canEdit)
+	if not editButton then return end
+	if type(editButton.SetEnabled) == "function" then editButton:SetEnabled(canEdit) end
+	if not canEdit or type(editButton.AddInitializer) ~= "function" then return end
+	editButton:AddInitializer(function(button, _, menu)
+		if ThreatMeter.AttachEditModeSecureButton then ThreatMeter:AttachEditModeSecureButton(button, menu) end
+	end)
+	if type(editButton.AddResetter) == "function" then
+		editButton:AddResetter(function(button)
+			if ThreatMeter.DetachEditModeSecureButton then ThreatMeter:DetachEditModeSecureButton(button) end
+		end)
+	end
 end
 
 function ThreatMeter:ToggleDamageMeterMenu()
-	if MenuUtil and type(MenuUtil.CreateContextMenu) == "function" then
+	if not ThreatMeter:IsGamepadUI() and MenuUtil and type(MenuUtil.CreateContextMenu) == "function" then
 		MenuUtil.CreateContextMenu(self.settingsButton, function(_, rootDescription)
 			rootDescription:CreateButton(ThreatMeter:Trans("LID_MENU_SETTINGS"), function() ThreatMeter:ToggleSettings() end)
-			rootDescription:CreateButton(ThreatMeter:Trans("LID_MENU_EDITMODE"), function() ThreatMeter:EnterDamageMeterEditMode() end)
+			local canEdit = ThreatMeter.CanOpenDamageMeterEditMode and ThreatMeter:CanOpenDamageMeterEditMode() or false
+			ConfigureEditModeMenuButton(rootDescription:CreateButton(ThreatMeter:Trans("LID_MENU_EDITMODE"), function() end), canEdit)
 			if type(rootDescription.CreateSpacer) == "function" then rootDescription:CreateSpacer() end
 			rootDescription:CreateButton(ThreatMeter:Trans("LID_MENU_RESETDATA"), function() ThreatMeter:ResetDamageMeterData() end)
 		end)
 		return
 	end
-	if self.damageMeterMenu then self.damageMeterMenu:SetShown(not self.damageMeterMenu:IsShown()) end
+	if not self.damageMeterMenu then return end
+	local show = not self.damageMeterMenu:IsShown()
+	self.damageMeterMenu:SetShown(show)
+	if not show or not self.damageMeterEditModeButton then return end
+	local canEdit = ThreatMeter.CanOpenDamageMeterEditMode and ThreatMeter:CanOpenDamageMeterEditMode() or false
+	self.damageMeterEditModeButton:SetEnabled(canEdit)
+	if self.damageMeterEditModeButton.text then
+		local c = canEdit and 1 or 0.5
+		self.damageMeterEditModeButton.text:SetTextColor(c, c, c)
+	end
+	if canEdit and ThreatMeter.AttachEditModeSecureButton then
+		ThreatMeter:AttachEditModeSecureButton(self.damageMeterEditModeButton)
+	elseif ThreatMeter.DetachEditModeSecureButton then
+		ThreatMeter:DetachEditModeSecureButton(self.damageMeterEditModeButton)
+	end
 end
 
 function ThreatMeter:CreateMainFrame()

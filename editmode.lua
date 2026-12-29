@@ -382,11 +382,87 @@ function ThreatMeter:SetupDamageMeterEditMode()
 	end
 end
 
-function ThreatMeter:OpenDamageMeterEditMode()
-	if InCombatLockdown() then return end
-	if SettingsPanel and SettingsPanel:IsShown() then
-		local skipTransitionBackToOpeningPanel = true
-		SettingsPanel:Close(skipTransitionBackToOpeningPanel)
+function ThreatMeter:CanOpenDamageMeterEditMode()
+	if InCombatLockdown() or not EditModeManagerFrame then return false end
+	if type(EditModeManagerFrame.CanEnterEditMode) == "function" then return EditModeManagerFrame:CanEnterEditMode() == true end
+	return true
+end
+
+function ThreatMeter:DetachEditModeSecureButton(targetButton)
+	local overlay = self.editModeSecureButton
+	if not overlay then return end
+	if targetButton ~= nil and overlay.targetButton ~= targetButton then return end
+	if overlay.targetButton and overlay.targetButton.highlight then overlay.targetButton.highlight:Hide() end
+	overlay.targetButton = nil
+	overlay.owningMenu = nil
+	if InCombatLockdown() then
+		if self.SafeExec then
+			self:SafeExec(function()
+				if overlay.targetButton == nil then
+					overlay:ClearAllPoints()
+					overlay:Hide()
+				end
+			end, "ThreatMeterDetachEditModeSecureButton")
+		end
+		return
 	end
-	if EditModeManagerFrame then ShowUIPanel(EditModeManagerFrame) end
+	overlay:ClearAllPoints()
+	overlay:Hide()
+end
+
+function ThreatMeter:GetEditModeSecureButton()
+	if self.editModeSecureButton then return self.editModeSecureButton end
+	if InCombatLockdown() or not EditModeManagerFrame then return nil end
+	local overlay = CreateFrame("Button", "ThreatMeterEditModeSecureButton", UIParent, "SecureActionButtonTemplate")
+	overlay:Hide()
+	overlay:RegisterForClicks("LeftButtonUp")
+	overlay:SetAttribute("useOnKeyDown", false)
+	overlay:SetAttribute("type", "macro")
+	overlay:SetAttribute("macrotext", "/editmode")
+	overlay:RegisterEvent("PLAYER_REGEN_DISABLED")
+	overlay:SetScript("OnEvent", function() ThreatMeter:DetachEditModeSecureButton() end)
+	overlay:SetScript("OnEnter", function(btn)
+		local target = btn.targetButton
+		if target and target.highlight then
+			target.highlight:Show()
+			target.highlight:SetAlpha(1)
+		end
+	end)
+	overlay:SetScript("OnLeave", function(btn)
+		local target = btn.targetButton
+		if target and target.highlight then target.highlight:Hide() end
+	end)
+	overlay:SetScript("PostClick", function(btn)
+		local menu = btn.owningMenu
+		if PlaySound and SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION then PlaySound(SOUNDKIT.IG_MAINMENU_OPTION) end
+		ThreatMeter:DetachEditModeSecureButton()
+		if menu and type(menu.Close) == "function" then
+			menu:Close()
+		elseif ThreatMeter.damageMeterMenu and ThreatMeter.damageMeterMenu:IsShown() then
+			ThreatMeter.damageMeterMenu:Hide()
+		end
+	end)
+	self.editModeSecureButton = overlay
+	return overlay
+end
+
+function ThreatMeter:AttachEditModeSecureButton(targetButton, owningMenu)
+	if not targetButton or not self:CanOpenDamageMeterEditMode() then return nil end
+	local overlay = self:GetEditModeSecureButton()
+	if not overlay then return nil end
+	overlay.targetButton = targetButton
+	overlay.owningMenu = owningMenu
+	local strata = targetButton.GetFrameStrata and targetButton:GetFrameStrata() or "FULLSCREEN_DIALOG"
+	local level = targetButton.GetFrameLevel and targetButton:GetFrameLevel() or 100
+	if owningMenu and type(owningMenu.GetFrameLevel) == "function" then level = math.max(level, owningMenu:GetFrameLevel() or 0) end
+	overlay:SetFrameStrata(strata)
+	overlay:SetFrameLevel(level + 20)
+	overlay:ClearAllPoints()
+	overlay:SetAllPoints(targetButton)
+	overlay:Show()
+	return overlay
+end
+
+function ThreatMeter:OpenDamageMeterEditMode()
+	return false
 end
